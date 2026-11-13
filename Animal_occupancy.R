@@ -108,7 +108,7 @@ DataFull <- DataFull %>%
   mutate(Date = as.Date(DateTime))
 
 # 2B. Define the species you'd like............
-species <- "Cat"
+species <- "Cow"
 
 # 2C. Define deployment intervals......
 deployment_intervals <- bind_rows(
@@ -493,6 +493,28 @@ summary(m_p_MLA) # AIC of 660.9646
 # inside or outside of MLA area
 m_p_inside_MLA <- occu(~ inside_MLA ~1, data = umf_daily)
 summary(m_p_inside_MLA) # AIC of 661.9342 but failed to converge
+
+# 4C. Compare AICs .......................
+models <- fitList(
+  m0_daily,
+  m_psi_habitat,
+  m_psi_elevation,
+  m_psi_slope,
+  m_psi_shore,
+  m_psi_road,
+  m_psi_MLA,
+  m_psi_inside_MLA,
+  m_p_habitat,
+  m_p_elevation,
+  m_p_slope,
+  m_p_shore,
+  m_p_road,
+  m_p_MLA,
+  m_p_inside_MLA
+)
+
+# Generate the model selection table
+modSel(models)
 
 
 # ~~~~~~~~ Occupancy asymptote check ############################

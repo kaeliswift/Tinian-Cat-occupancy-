@@ -29,21 +29,7 @@ DataFull <- DataFull |>
     )
   )
 
-# 1B. Read in veg data........
-# change the following based on your own path:
-habitat <- read_xls("C:\\Users\\celin\\OneDrive - UW\\kaelis's files - Tinian Forest Bird project\\Cat Occupancy Study\\Data\\cat_cam_deployment_landcover_type.xls")
-
-# Rename habitat column (new name=old name) and site column 
-habitat <- habitat %>% 
-  dplyr::rename(`habitat` = `CLASS/landcover`, `Site` = `Label`)
-
-
-# 1C. Join data full and habitat data....... 
-DataFull <- DataFull %>%
-  left_join(habitat %>% select(`Site`, `habitat`),
-            by = "Site")
-
-# 1D. Read in deployment data.......
+# 1B. Read in deployment data.......
 # change the following based on your own path:
 DeploymentData <- 
   read_xlsx("C:\\Users\\celin\\OneDrive - UW\\kaelis's files - Tinian Forest Bird project\\Cat Occupancy Study\\Data\\Camera Depolyment and Termination.xlsx")
@@ -52,12 +38,12 @@ DeploymentData <-
 DeploymentData <- DeploymentData %>% 
   dplyr::rename(`Site` = `Site name`)
 
-# 1E. Join data full and deployment info........ 
+# 1C. Join data full and deployment info........ 
 DataFull <- DataFull %>%
   left_join(DeploymentData %>% select(`Site`, `Deployment`, `Termination_1`,`Redeployment`,`Termination_2`),
             by = "Site")
 
-# 1F. Assessing images taken during final two weeks for J4,J6 and G41
+# 1D. Assessing images taken during final two weeks for J4,J6 and G41
 # they failed prematurely and were redeployed 
 DataFull <- DataFull %>%
   mutate(
@@ -242,7 +228,7 @@ camera_sites <- traps %>%
   ) %>%
   mutate(
     Site = as.character(Site),
-    habitat = as.character(habitat)
+    habitat = NULL # the habitat data is not from Abimon 2019
   )
 
 # Check that each site occurs once
@@ -273,19 +259,62 @@ shoreline <- st_read(
 
 st_crs(camera_pts) == st_crs(shoreline)
 
+shoreline <- st_geometry(shoreline)
+
 #roads
 roads <- st_read(
   "C:/Users/celin/OneDrive/Desktop/Tinian_GIS_layers/Tinian_roads/Roads Tinian.shp")
 
-roads <- st_geometry(roads)
-st_crs(camera_pts) == st_crs(roads)
+glimpse(roads)
+
+# Make sure roads are in the same projected CRS as camera locations
 roads <- st_transform(roads, st_crs(camera_pts))
 st_crs(camera_pts) == st_crs(roads)
+
+# Calculate road length in meters
+roads <- roads %>%
+  mutate(
+    road_length_m = as.numeric(st_length(geometry))
+  )
+
+# Examine longest road features
+roads %>%
+  st_drop_geometry() %>%
+  arrange(desc(road_length_m)) %>%
+  select(featureNam, streetName, flag, isPaved, road_length_m) %>%
+  head(395)
+
+# Examine filtering by different road features
+roads_500 <- roads %>%
+  filter(road_length_m >= 500)
+
+plot(st_geometry(roads_500))
+
+roads_1000 <- roads %>%
+  filter(road_length_m >= 1000)
+
+plot(st_geometry(roads_1000))
+
+roads_750 <- roads %>%
+  filter(road_length_m >= 750)
+
+plot(st_geometry(roads_750))
+
+roads_paved <- roads |> 
+  filter(isPaved == "yes")
+
+plot(st_geometry(roads_paved)) # going to stick with paved roads for now
+
+# filter by paved roads 
+roads <- st_geometry(roads_paved)
+plot(roads)
 
 #MLA
 MLA_activity <- st_read(
   "C:/Users/celin/OneDrive/Desktop/Tinian_GIS_layers/MLA_activity_areas/MLA_activity areas.shp")
 st_crs(MLA_activity) == st_crs(camera_pts)
+
+MLA_activity <- st_geometry(MLA_activity)
 
 #elevation
 elev <- rast("C:/Users/celin/OneDrive/Desktop/Tinian_GIS_layers/tinian_dem")
@@ -302,6 +331,39 @@ slope <- terrain(
   neighbors = 8
 ) #THIS WILL BE SLOW
 
+#leaseback areas
+leaseback <- st_read(
+  "C:/Users/celin/OneDrive/Desktop/Tinian_GIS_layers/Leasebacks/LeasebackAreas.shp"
+  )
+
+st_crs(leaseback) == st_crs(camera_pts) 
+leaseback <- st_transform(leaseback, st_crs(camera_pts))
+st_crs(leaseback) == st_crs(camera_pts) 
+
+leaseback <- st_geometry(leaseback)
+
+
+# wetland areas
+wetland <- st_read(
+  "C:/Users/celin/OneDrive/Desktop/Tinian_GIS_layers/Wetlands/Wetlands.shp"
+)
+st_crs(wetland) == st_crs(camera_pts) 
+wetland <- st_transform(wetland, st_crs(camera_pts))
+st_crs(wetland) == st_crs(camera_pts)
+
+plot(wetland) # need to filter to just Tinian
+
+wetland <- st_geometry(wetland)
+
+wetland_tinian <- st_intersection(
+  wetland,
+  st_union(shoreline)
+)
+
+plot(wetland_tinian)
+
+wetland <- wetland_tinian
+
 # 3C. Extract covariates at cameras........
 # Extract elevation and slope at camera locations
 camera_vect <- terra::vect(camera_pts)
@@ -310,13 +372,15 @@ elev_values <- terra::extract(elev, camera_vect)
 slope_values <- terra::extract(slope, camera_vect)
 
 site_covs <- camera_sites %>%
-  dplyr::select(Site, habitat) %>%
+  dplyr::select(Site) %>%
   mutate(
     elevation = elev_values[[2]],
     slope = slope_values[[2]]
   )
 
-# Extract Abimon habitat data
+site_covs
+
+# Extract Abimon 2019 habitat data
 camera_habitat <- st_join(
   camera_pts,
   habitat %>% dplyr::select(VegClass),
@@ -327,7 +391,6 @@ amidon_habitat <- camera_habitat %>%
   st_drop_geometry() %>%
   dplyr::select(Site, VegClass)
 site_covs <- site_covs %>%
-  dplyr::select(-habitat) %>%
   left_join(amidon_habitat, by = "Site") %>%
   rename(habitat = VegClass)
 
@@ -358,6 +421,23 @@ site_covs$inside_MLA <- lengths(
   st_intersects(camera_pts, MLA_union)
 ) > 0
 
+#leasebacks
+leaseback_union <- st_union(leaseback)
+leaseback_dist <- st_distance(
+  camera_pts,
+  leaseback_union)
+site_covs$d_to_leaseback <- as.numeric(leaseback_dist)
+
+#wetlands
+wetland_union <- st_union(wetland)
+wetland_dist <- st_distance(
+  camera_pts,
+  wetland_union)
+site_covs$d_to_wetland <- as.numeric(wetland_dist)
+
+# check output table
+site_covs
+
 # 3E. Realign sites with detection matrix.....
 site_covs <- site_covs %>%
   slice(match(rownames(y_weekly), Site))
@@ -368,6 +448,8 @@ continuous_covs <- site_covs %>%
     d_to_shore,
     d_to_road,
     d_to_MLA,
+    d_to_leaseback,
+    d_to_wetland,
     elevation,
     slope
   )
@@ -386,6 +468,8 @@ site_covs <- site_covs %>%
     d_to_shore_z = as.numeric(scale(d_to_shore)),
     d_to_road_z = as.numeric(scale(d_to_road)),
     d_to_MLA_z = as.numeric(scale(d_to_MLA)),
+    d_to_leaseback_z = as.numeric(scale(d_to_leaseback)),
+    d_to_wetland_z = as.numeric(scale(d_to_wetland)),
     elevation_z = as.numeric(scale(elevation)),
     slope_z = as.numeric(scale(slope))
   )
@@ -437,62 +521,78 @@ site_covs #covariates available
 
 # habitat
 m_psi_habitat <- occu(~1 ~ habitat, data = umf_daily)
-summary(m_psi_habitat) # AIC of 657.3569 
+summary(m_psi_habitat) # large SEs 
 
 # elevation 
 m_psi_elevation <- occu(~1 ~ elevation_z, data = umf_daily)
-summary(m_psi_elevation) # AIC of 654.3943 
+summary(m_psi_elevation) 
 
 # slope 
 m_psi_slope <- occu(~1 ~ slope_z, data = umf_daily)
-summary(m_psi_slope) # AIC of 661.8121 
+summary(m_psi_slope) 
 
 # distance to shore
 m_psi_shore <- occu(~1 ~ d_to_shore_z, data = umf_daily)
-summary(m_psi_shore) # AIC of 654.4146
+summary(m_psi_shore) 
 
 # distance to road 
 m_psi_road <- occu(~1 ~ d_to_road_z, data = umf_daily)
-summary(m_psi_road) # AIC of 660.722
+summary(m_psi_road) 
 
 # distance to MLA area
 m_psi_MLA <- occu(~1 ~ d_to_MLA_z, data = umf_daily)
-summary(m_psi_MLA) # AIC of 660.1903
+summary(m_psi_MLA) 
 
 # inside or outside of MLA area
 m_psi_inside_MLA <- occu(~1 ~ inside_MLA, data = umf_daily)
-summary(m_psi_inside_MLA) # AIC of 659.176
+summary(m_psi_inside_MLA) 
+
+# leasebacks 
+m_psi_leaseback <- occu(~1 ~ d_to_leaseback_z, data = umf_daily)
+summary(m_psi_leaseback) 
+
+# wetlands 
+m_psi_wetland <- occu(~1 ~ d_to_wetland_z, data = umf_daily)
+summary(m_psi_wetland) 
 
 # 4C. Detection covariate models.....
 site_covs #covariates available
 
 # habitat
 m_p_habitat <- occu(~ habitat ~1, data = umf_daily)
-summary(m_p_habitat) # AIC of 601.3157 but failed to coverge
+summary(m_p_habitat) # large SEs
 
 # elevation 
 m_p_elevation <- occu(~ elevation_z ~1, data = umf_daily)
-summary(m_p_elevation) # AIC of 661.8047 
+summary(m_p_elevation) 
 
 # slope 
 m_p_slope <- occu(~ slope_z ~1, data = umf_daily)
-summary(m_p_slope) # AIC of 658.4493 
+summary(m_p_slope) 
 
 # distance to shore
 m_p_shore <- occu(~ d_to_shore_z ~1, data = umf_daily)
-summary(m_p_shore) # AIC of 643.6059 
+summary(m_p_shore) 
 
 # distance to road 
 m_p_road <- occu(~ d_to_road_z ~1, data = umf_daily)
-summary(m_p_road) # AIC of 647.5906
+summary(m_p_road) 
 
 # distance to MLA area
 m_p_MLA <- occu(~ d_to_MLA_z ~1, data = umf_daily)
-summary(m_p_MLA) # AIC of 660.9646 
+summary(m_p_MLA)
 
 # inside or outside of MLA area
 m_p_inside_MLA <- occu(~ inside_MLA ~1, data = umf_daily)
-summary(m_p_inside_MLA) # AIC of 661.9342 but failed to converge
+summary(m_p_inside_MLA) 
+
+# leasebacks 
+m_p_leaseback <- occu(~ d_to_leaseback_z ~1, data = umf_daily)
+summary(m_p_leaseback) 
+
+# wetlands 
+m_p_wetland <- occu(~ d_to_wetland_z ~1, data = umf_daily)
+summary(m_p_wetland) 
 
 # 4C. Compare AICs .......................
 models <- fitList(
@@ -504,168 +604,469 @@ models <- fitList(
   m_psi_road,
   m_psi_MLA,
   m_psi_inside_MLA,
+  m_psi_leaseback,
+  m_psi_wetland,
   m_p_habitat,
   m_p_elevation,
   m_p_slope,
   m_p_shore,
   m_p_road,
   m_p_MLA,
-  m_p_inside_MLA
+  m_p_inside_MLA,
+  m_p_leaseback,
+  m_p_wetland
 )
 
 # Generate the model selection table
 modSel(models)
 
-
-# ~~~~~~~~ Occupancy asymptote check ############################
-# Sites with complete observations in first 30 days
-active_per_day <- colSums(!is.na(y_daily))
-
-# Dates with at least 30 active cameras
-which(active_per_day >= 30)
-
-# Corresponding dates and number of active cameras
-data.frame(
-  Date = names(active_per_day),
-  Active_cameras = as.numeric(active_per_day)
-) |>
-  filter(Active_cameras >= 30)
-
-# Find the column indices for the start and end dates
-start_col <- match("2024-11-01", colnames(y_daily))
-end_col <- match("2024-11-16", colnames(y_daily))
-
-# Select the date range
-y_window <- y_daily[, start_col:end_col]
-
-# Count missing observations per site
-missing_per_site <- rowSums(is.na(y_window))
-
-# Identify sites active throughout the entire window
-complete_window_sites <- rownames(y_window)[missing_per_site == 0]
-
-length(complete_window_sites)
-complete_window_sites
-
-y_window_complete <- y_window[complete_window_sites, ]
-
-m_window <- occu(
-  ~1 ~1,
-  data = unmarkedFrameOccu(y = y_window_complete)
+# combined detection model for roads and wetlands
+cor(
+  site_covs$d_to_road_z,
+  site_covs$d_to_wetland_z,
+  use = "complete.obs"
 )
 
-summary(m_window)
+m_p_road_wetland <- occu(
+  ~ d_to_road_z + d_to_wetland_z ~ 1,
+  data = umf_daily
+)
+
+summary(m_p_road_wetland) # significantly lower AIC
 
 
-# occupancy vs sampling window...............
-# Fit models using 1 through 30 days
-day_results <- map_dfr(1:30, function(days) {
-  
-  y_subset <- y_window_complete[, 1:days, drop = FALSE]
-  
-  model <- occu(
-    ~1 ~1,
-    data = unmarkedFrameOccu(y = y_subset)
+# Step 5: Create plots #########################################
+# top model 
+m_p_road_wetland
+
+
+# Prediction range for road distance
+road_grid <- data.frame(
+  d_to_road_z = seq(
+    min(site_covs$d_to_road_z, na.rm = TRUE),
+    max(site_covs$d_to_road_z, na.rm = TRUE),
+    length.out = 100
+  ),
+  d_to_wetland_z = 0
+)
+
+# Prediction range for wetland distance
+wetland_grid <- data.frame(
+  d_to_road_z = 0,
+  d_to_wetland_z = seq(
+    min(site_covs$d_to_wetland_z, na.rm = TRUE),
+    max(site_covs$d_to_wetland_z, na.rm = TRUE),
+    length.out = 100
   )
-  
-  psi <- backTransform(model, type = "state")
-  
-  tibble(
-    Sampling_Days = days,
-    Cameras = nrow(y_subset),
-    Occupancy = as.numeric(coef(psi)),
-    SE = as.numeric(SE(psi))
+)
+
+# Predict detection probability
+road_pred <- predict(
+  m_p_road_wetland,
+  type = "det",
+  newdata = road_grid
+) %>%
+  bind_cols(road_grid)
+
+wetland_pred <- predict(
+  m_p_road_wetland,
+  type = "det",
+  newdata = wetland_grid
+) %>%
+  bind_cols(wetland_grid)
+
+
+# Graph 1a: Detection probability vs. distance to roads.......
+road_pred <- road_pred %>%
+  mutate(
+    distance_m = d_to_road_z * 527.8159 + 499.7396
   )
-})
 
-day_results
-
-# Graph.....
-ggplot(day_results, aes(x = Sampling_Days, y = Occupancy)) +
-  geom_line() +
-  geom_point(size = 2.5) +
-  geom_errorbar(
-    aes(
-      ymin = pmax(0, Occupancy - 1.96 * SE),
-      ymax = pmin(1, Occupancy + 1.96 * SE)
-    ),
-    width = 0.2,
-    na.rm = TRUE
+ggplot(road_pred, aes(
+  x = distance_m,
+  y = Predicted
+)) +
+  geom_ribbon(
+    aes(ymin = lower, ymax = upper),
+    alpha = 0.2
   ) +
-  scale_x_continuous(breaks = 1:30) +
-  scale_y_continuous(limits = c(0, 1)) +
+  geom_line(linewidth = 1.2) +
   labs(
-    title = "Occupancy Estimates by Sampling Duration",
-    x = "Sampling Duration (Days)",
-    y = "Estimated Occupancy Probability"
+    title = "Cow Detection Probability vs. Distance to Roads",
+    subtitle = "Wetland distance held at its mean",
+    x = "Distance to Nearest Road (m)",
+    y = "Predicted Detection Probability"
   ) +
-  theme_minimal()
+  scale_y_continuous(limits = c(0, 1)) +
+  theme_classic(base_size = 13) 
 
+# Graph 1b: Detection probability vs. distance to wetlands
+wetland_pred <- wetland_pred %>%
+  mutate(
+    distance_m = d_to_wetland_z * 1048.657 + 1816.618
+  )
 
-# occupancy vs. number of cameras.........
-set.seed(123)
+ggplot(wetland_pred, aes(
+  x = distance_m,
+  y = Predicted
+)) +
+  geom_ribbon(
+    aes(ymin = lower, ymax = upper),
+    alpha = 0.2
+  ) +
+  geom_line(linewidth = 1.2) +
+  labs(
+    title = "Cow Detection Probability vs. Distance to Wetlands",
+    subtitle = "Road distance held at its mean",
+    x = "Distance to Nearest Wetland (m)",
+    y = "Predicted Detection Probability"
+  ) +
+  scale_y_continuous(limits = c(0, 1)) +
+  theme_classic(base_size = 13)
 
-camera_sizes <- c(5, 10, 15, 20, 25, 30, 35, 42)
+# Graph 2: map of cattle detections
+# Determine whether cattle were detected at each site
+camera_detection <- data.frame(
+  Site = rownames(y_daily),
+  cattle_detected = ifelse(
+    rowSums(y_daily, na.rm = TRUE) > 0,
+    "Detected",
+    "Not detected"
+  )
+)
 
-camera_results <- map_dfr(camera_sizes, function(n_cameras) {
-  
-  map_dfr(1:50, function(iteration) {
-    
-    selected_sites <- sample(
-      rownames(y_window_complete),
-      size = n_cameras
+# Join detection status to camera locations
+camera_map <- camera_pts %>%
+  left_join(camera_detection, by = "Site")
+
+# Plot
+map_observed <- ggplot() +
+  geom_sf(
+    data = shoreline,
+    fill = "grey95",
+    color = "grey40",
+    linewidth = 0.3
+  ) +
+  geom_sf(
+    data = camera_map,
+    aes(color = cattle_detected),
+    size = 3
+  ) +
+  scale_color_manual(
+    values = c(
+      "Detected" = "forestgreen",
+      "Not detected" = "firebrick"
     )
-    
-    y_subset <- y_window_complete[selected_sites, ]
-    
-    model <- tryCatch(
-      occu(
-        ~1 ~1,
-        data = unmarkedFrameOccu(y = y_subset)
-      ),
-      error = function(e) NULL
+  ) +
+  labs(
+    title = "Observed Cattle Detections at Camera Sites",
+    color = "Cattle detection"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(face = "bold"),
+    legend.position = "bottom"
+  )
+
+map_observed
+
+
+
+# Graph 3: distribution of cameras by distance from road and wetlands
+distance_data <- site_covs %>%
+  select(Site, d_to_road, d_to_wetland) %>%
+  pivot_longer(
+    cols = c(d_to_road, d_to_wetland),
+    names_to = "feature",
+    values_to = "distance_m"
+  ) %>%
+  mutate(
+    feature = recode(
+      feature,
+      d_to_road = "Distance to Roads",
+      d_to_wetland = "Distance to Wetlands"
     )
-    
-    if (is.null(model)) {
-      return(tibble(
-        Cameras = n_cameras,
-        Iteration = iteration,
-        Occupancy = NA_real_
-      ))
-    }
-    
-    psi <- backTransform(model, type = "state")
-    
-    tibble(
-      Cameras = n_cameras,
-      Iteration = iteration,
-      Occupancy = as.numeric(coef(psi))
-    )
-  })
-})
-camera_summary <- camera_results |>
-  group_by(Cameras) |>
+  )
+
+ggplot(distance_data, aes(x = distance_m)) +
+  geom_histogram(
+    bins = 15,
+    fill = "steelblue",
+    color = "white"
+  ) +
+  facet_wrap(~feature, scales = "free_x") +
+  labs(
+    title = "Distribution of Camera Sites by Landscape Feature",
+    x = "Distance (m)",
+    y = "Number of Cameras"
+  ) +
+  theme_classic(base_size = 13)
+
+# Graph 4: cattle detections by hour of the day
+cattle_data <- DataFull %>%
+  filter(
+    Animal_1 == "Cow" | Animal_2 == "Cow"
+  ) %>%
+  mutate(
+    DateTime = ymd_hms(DateTime, tz = "UTC")
+  ) %>%
+  arrange(Site, DateTime)
+
+cattle_data <- cattle_data %>%
+  mutate(
+    DateTime = with_tz(DateTime, tzone = "Pacific/Saipan")
+  )
+
+cattle_events <- cattle_data %>%
+  group_by(Site) %>%
+  arrange(DateTime, .by_group = TRUE) %>%
+  mutate(
+    time_difference = as.numeric(
+      difftime(DateTime, lag(DateTime), units = "mins")
+    ),
+    new_event = is.na(time_difference) |
+      time_difference > 30,
+    event_id = cumsum(new_event)
+  ) %>%
+  group_by(Site, event_id) %>%
   summarise(
-    Mean_Occupancy = mean(Occupancy, na.rm = TRUE),
-    Lower = quantile(Occupancy, 0.10, na.rm = TRUE),
-    Upper = quantile(Occupancy, 0.90, na.rm = TRUE),
+    event_datetime = min(DateTime),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    hour = hour(event_datetime)
+  )
+
+cattle_hourly_events <- cattle_events %>%
+  count(hour, name = "independent_events") %>%
+  complete(
+    hour = 0:23,
+    fill = list(independent_events = 0)
+  )
+
+ggplot(cattle_hourly_events, aes(
+  x = hour,
+  y = independent_events
+)) +
+  geom_col(
+    fill = "darkseagreen",
+    color = "black",
+    width = 0.8
+  ) +
+  scale_x_continuous(
+    breaks = 0:23
+  ) +
+  labs(
+    title = "Independent Cattle Detection Events by Hour",
+    subtitle = "Events separated by at least 30 minutes per camera",
+    x = "Hour of Day (Tinian local time)",
+    y = "Number of Independent Detection Events"
+  ) +
+  theme_classic(base_size = 13)
+
+thresholds <- c(15, 30, 60)
+
+event_comparison <- lapply(thresholds, function(threshold) {
+  
+  cattle_data %>%
+    group_by(Site) %>%
+    arrange(DateTime, .by_group = TRUE) %>%
+    mutate(
+      time_difference = as.numeric(
+        difftime(DateTime, lag(DateTime), units = "mins")
+      ),
+      new_event = is.na(time_difference) |
+        time_difference > threshold,
+      event_id = cumsum(new_event)
+    ) %>%
+    group_by(Site, event_id) %>%
+    summarise(
+      event_datetime = min(DateTime),
+      .groups = "drop"
+    ) %>%
+    mutate(
+      hour = hour(event_datetime),
+      threshold = paste(threshold, "minutes")
+    ) %>%
+    count(threshold, hour, name = "events")
+}) %>%
+  bind_rows()
+
+ggplot(event_comparison, aes(
+  x = hour,
+  y = events,
+  color = threshold
+)) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 2) +
+  scale_x_continuous(breaks = seq(0, 23, by = 2)) +
+  labs(
+    title = "Cattle Detection Timing Across Independence Thresholds",
+    x = "Hour of Day",
+    y = "Independent Detection Events",
+    color = "Independence threshold"
+  ) +
+  theme_classic(base_size = 13)
+
+# Graph 4: number of days until cows are detected on all cameras
+# Convert daily detection history to long format
+daily_long <- as.data.frame(y_daily) %>%
+  mutate(Site = rownames(y_daily)) %>%
+  pivot_longer(
+    cols = -Site,
+    names_to = "date",
+    values_to = "detection"
+  ) %>%
+  mutate(date = as.Date(date))
+
+# Make sure deployment dates are Date objects
+deployment_intervals <- deployment_intervals %>%
+  mutate(
+    start_date = as.Date(start),
+    end_date = as.Date(end)
+  )
+
+# Find first detection within each deployment period
+first_detection_by_deployment <- daily_long %>%
+  inner_join(deployment_intervals, by = "Site") %>%
+  filter(
+    date >= start_date,
+    date <= end_date,
+    detection == 1
+  ) %>%
+  group_by(Site, start_date, end_date) %>%
+  summarise(
+    first_detection_date = min(date),
     .groups = "drop"
   )
 
-# Graph.............
-ggplot(camera_summary,
-       aes(x = Cameras, y = Mean_Occupancy)) +
-  geom_ribbon(
-    aes(ymin = Lower, ymax = Upper),
-    alpha = 0.2
+# Add deployment periods with no detections
+deployment_detection_summary <- deployment_intervals %>%
+  left_join(
+    first_detection_by_deployment,
+    by = c("Site", "start_date", "end_date")
+  ) %>%
+  mutate(
+    days_to_detection = as.integer(
+      first_detection_date - start_date
+    ) + 1
+  ) %>%
+  arrange(Site, start_date)
+
+deployment_detection_summary
+
+
+deployment_detection_summary %>%
+  summarise(
+    total_deployments = n(),
+    deployments_with_detection = sum(
+      !is.na(days_to_detection)
+    ),
+    deployments_without_detection = sum(
+      is.na(days_to_detection)
+    ),
+    median_days = median(
+      days_to_detection,
+      na.rm = TRUE
+    ),
+    mean_days = mean(
+      days_to_detection,
+      na.rm = TRUE
+    ),
+    minimum_days = min(
+      days_to_detection,
+      na.rm = TRUE
+    ),
+    maximum_days = max(
+      days_to_detection,
+      na.rm = TRUE
+    )
+  )
+
+ggplot(
+  deployment_detection_summary %>%
+    filter(!is.na(days_to_detection)) %>%
+    arrange(days_to_detection) %>%
+    mutate(camera_number = row_number()),
+  aes(
+    x = camera_number,
+    y = days_to_detection
+  )
+) +
+  geom_point(
+    size = 3,
+    color = "darkseagreen4"
   ) +
-  geom_line() +
-  geom_point(size = 2) +
-  scale_y_continuous(limits = c(0, 1)) +
-  scale_x_continuous(breaks = camera_sizes) +
+  scale_x_continuous(
+    breaks = 1:50
+  ) +
   labs(
-    title = "Occupancy Estimates by Camera Sample Size",
-    x = "Number of Cameras",
-    y = "Mean Estimated Occupancy Probability"
+    title = "Days to First Cattle Detection by Camera",
+    x = "Camera Number",
+    y = "Days from Deployment to First Detection"
   ) +
-  theme_minimal()
+  theme_classic(base_size = 13)
+
+# Archived graphs ########################################
+# Graph X: Predicted probability of detection 
+# Create prediction data using the camera-site covariates
+camera_detection_pred <- site_covs %>%
+  mutate(
+    d_to_road_z = d_to_road_z,
+    d_to_wetland_z = d_to_wetland_z
+  )
+
+# Predict detection probability
+predictions <- predict(
+  m_p_road_wetland,
+  type = "det",
+  newdata = camera_detection_pred
+)
+
+# Combine predictions with camera-site information
+camera_detection_pred <- camera_detection_pred %>%
+  mutate(
+    detection_probability = predictions$Predicted,
+    lower_CI = predictions$lower,
+    upper_CI = predictions$upper
+  )
+
+head(camera_detection_pred)
+
+camera_detection_map <- camera_pts %>%
+  left_join(
+    camera_detection_pred %>%
+      select(Site, detection_probability),
+    by = "Site"
+  )
+
+sum(is.na(camera_detection_map$detection_probability))
+
+map_detection_probability <- ggplot() +
+  geom_sf(
+    data = shoreline,
+    fill = "grey95",
+    color = "grey40",
+    linewidth = 0.3
+  ) +
+  geom_sf(
+    data = camera_detection_map,
+    aes(color = detection_probability),
+    size = 3.5
+  ) +
+  scale_color_viridis_c(
+    option = "viridis",
+    limits = c(0, 1),
+    name = "Predicted\ndetection probability"
+  ) +
+  labs(
+    title = "Predicted Cattle Detection Probability",
+    subtitle = "Camera-site predictions from the road and wetland model"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(face = "bold"),
+    legend.position = "right"
+  )
+
+map_detection_probability

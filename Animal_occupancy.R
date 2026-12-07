@@ -11,6 +11,16 @@ library(unmarked)
 library(purrr)
 library(sf)
 library(terra)
+library(patchwork)
+library(rphylopic)
+library(colorBlindness)
+library(rnaturalearth) 
+library(rnaturalearthdata)
+library(ggspatial)
+library(ggforce)
+library(terra)
+library(tidyterra)
+library(marmap)
 
 # Step 1: Import the data ##############################
 # 1A. Read in camera data................
@@ -258,8 +268,9 @@ shoreline <- st_read(
 )
 
 st_crs(camera_pts) == st_crs(shoreline)
-
-shoreline <- st_geometry(shoreline)
+glimpse(shoreline)
+plot(shoreline)
+shoreline <- st_geometry(shoreline[8,]) # REMOVES WEIRD HARBOR THINGS
 
 #roads
 roads <- st_read(
@@ -288,7 +299,7 @@ roads %>%
 roads_500 <- roads %>%
   filter(road_length_m >= 500)
 
-plot(st_geometry(roads_500))
+plot(st_geometry(roads_500)) # too many
 
 roads_1000 <- roads %>%
   filter(road_length_m >= 1000)
@@ -620,6 +631,7 @@ models <- fitList(
 # Generate the model selection table
 modSel(models)
 
+# MYTHICAL TOP MODEL #################################
 # combined detection model for roads and wetlands
 cor(
   site_covs$d_to_road_z,
@@ -636,7 +648,7 @@ summary(m_p_road_wetland) # significantly lower AIC
 
 
 # Step 5: Create plots #########################################
-# top model 
+# MYTHICAL top model 
 m_p_road_wetland
 
 
@@ -676,55 +688,98 @@ wetland_pred <- predict(
   bind_cols(wetland_grid)
 
 
+# Graph 1: Detection probability vs. covariates #######
 # Graph 1a: Detection probability vs. distance to roads.......
 road_pred <- road_pred %>%
   mutate(
     distance_m = d_to_road_z * 527.8159 + 499.7396
   )
+max(road_pred$distance_m) # round axis to 3000
 
-ggplot(road_pred, aes(
+
+plot1 <- ggplot(road_pred, aes(
   x = distance_m,
   y = Predicted
 )) +
   geom_ribbon(
     aes(ymin = lower, ymax = upper),
-    alpha = 0.2
+    alpha = 0.2,
+    fill = "#fdcdac60"
   ) +
-  geom_line(linewidth = 1.2) +
+  geom_line(linewidth = 1.2, color = "#fdcdac") +
   labs(
-    title = "Cow Detection Probability vs. Distance to Roads",
-    subtitle = "Wetland distance held at its mean",
-    x = "Distance to Nearest Road (m)",
-    y = "Predicted Detection Probability"
+    x = "Distance to nearest road (m)",
+    y = "Predicted detection probability"
   ) +
-  scale_y_continuous(limits = c(0, 1)) +
-  theme_classic(base_size = 13) 
+  scale_x_continuous(limits = c(0, 3000),
+                     breaks = seq(from = 0, to = 3000, by = 1000),
+                     expand = c(0,0)) +
+  scale_y_continuous(limits = c(0, 1),
+                     expand = c(0,0)) +
+  theme_classic(base_size = 13) +
+  theme(
+    axis.line = element_line(color = "grey70", linewidth = 0.5),
+    axis.ticks = element_line(color = "grey70", linewidth = 0.4),
+    axis.text = element_text(color = "grey50"),
+    axis.title = element_text(color = "grey30")
+  )
+plot1
+
+# Wetland distance held at its mean
 
 # Graph 1b: Detection probability vs. distance to wetlands
 wetland_pred <- wetland_pred %>%
   mutate(
     distance_m = d_to_wetland_z * 1048.657 + 1816.618
   )
+max(wetland_pred$distance_m) # round axis to 4500
 
-ggplot(wetland_pred, aes(
+# add cow to the plot.....
+get_uuid("Bos taurus")
+
+cow <- get_phylopic(uuid = "dc5c561e-e030-444d-ba22-3d427b60e58a")
+
+plot2 <- ggplot(wetland_pred, aes(
   x = distance_m,
   y = Predicted
 )) +
   geom_ribbon(
     aes(ymin = lower, ymax = upper),
-    alpha = 0.2
+    alpha = 0.2,
+    fill = "#cbd5e880"
   ) +
-  geom_line(linewidth = 1.2) +
+  geom_line(linewidth = 1.2, color = "#cbd5e8") +
   labs(
-    title = "Cow Detection Probability vs. Distance to Wetlands",
-    subtitle = "Road distance held at its mean",
-    x = "Distance to Nearest Wetland (m)",
-    y = "Predicted Detection Probability"
+    x = "Distance to nearest wetland (m)",
+    y = NULL
   ) +
-  scale_y_continuous(limits = c(0, 1)) +
-  theme_classic(base_size = 13)
+  scale_x_continuous(breaks = seq(from = 0, to = 4500, by = 1000),
+                     expand = c(0,0)) +
+  scale_y_continuous(limits = c(0, 1),
+                     expand = c(0,0)) +
+  theme_classic(base_size = 13) +
+  theme(
+    axis.line = element_line(color = "grey70", linewidth = 0.5),
+    axis.ticks = element_line(color = "grey70", linewidth = 0.4),
+    axis.text = element_text(color = "grey50"),
+    axis.title = element_text(color = "grey30")
+  ) +
+  add_phylopic(img = cow, x = 3500, y = 0.8, 
+                 height = 0.25, fill = "grey70")
+plot2
+#   Road distance held at its mean
 
-# Graph 2: map of cattle detections
+graph1 <- plot1 + plot2
+graph1
+
+# check colorblindness
+cvdPlot(graph1)
+
+# Save plot
+ggsave("Figures\\DetectionProbs.pdf", width = 9.5, height = 5) 
+
+
+# Graph 2: Map of cattle detections ###################
 # Determine whether cattle were detected at each site
 camera_detection <- data.frame(
   Site = rownames(y_daily),
@@ -739,70 +794,217 @@ camera_detection <- data.frame(
 camera_map <- camera_pts %>%
   left_join(camera_detection, by = "Site")
 
-# Plot
-map_observed <- ggplot() +
+# get MLA boundary .....
+MLA <- st_read(
+  "C:\\Users\\celin\\OneDrive\\Desktop\\Tinian_GIS_layers\\MLA_boundary\\MLA_Boundary_2025.shp")
+st_crs(camera_pts) == st_crs(MLA)
+
+MLA <- st_transform(MLA, st_crs(camera_pts))
+st_crs(camera_pts) == st_crs(MLA)
+
+MLA <- st_geometry(MLA)
+plot(MLA)
+
+# make the map..........
+map <- ggplot() +
+  
+  # Tinian shoreline
   geom_sf(
     data = shoreline,
     fill = "grey95",
-    color = "grey40",
-    linewidth = 0.3
-  ) +
+    color = NA
+    ) +
+  
+  # Camera locations
   geom_sf(
     data = camera_map,
     aes(color = cattle_detected),
-    size = 3
-  ) +
+    size = 2,
+    shape = 19
+  )  +
   scale_color_manual(
     values = c(
-      "Detected" = "forestgreen",
-      "Not detected" = "firebrick"
+      "Detected" = "#66C2A5",
+      "Not detected" = "#B3B3B3"
+    ),
+    name = "Cattle"
+  ) +
+  
+  # MLA boundary
+  #geom_sf(
+  #  data = MLA,
+  #  fill = NA,
+  #  color = "grey70",
+  #  linewidth = 0.5
+  #) +
+  
+  theme_minimal(base_size = 13) +
+  
+  theme(
+    # Continuous blue ocean
+    panel.background = element_rect(
+      fill = "#8DA0CB70",
+      color = NA
+    ),
+    
+    # No grid lines
+    panel.grid = element_blank(),
+    
+    plot.background = element_rect(
+      fill = "white",
+      color = NA
+    ),
+    
+    legend.position = "right"
+  ) +
+  scale_x_continuous(
+    breaks = seq(145.58, 145.66, by = 0.04),
+    labels = paste0(
+      sprintf("%.2f", seq(145.58, 145.66, by = 0.04)), " E"
     )
   ) +
-  labs(
-    title = "Observed Cattle Detections at Camera Sites",
-    color = "Cattle detection"
+  
+  scale_y_continuous(
+    breaks = seq(14.95, 15.10, by = 0.05),
+    labels = paste0(
+      sprintf("%.2f", seq(14.95, 15.10, by = 0.05)), " N"
+    )
+  )
+map
+
+# create bounding box for CNMI ........................
+# change to the box for your own study area
+# Bounding box around Tinian and nearby islands
+tinian_bbox <- st_bbox(
+  c(
+    xmin = 144.5,
+    xmax = 147.0,
+    ymin = 13.5,
+    ymax = 16.5
+  ),
+  crs = st_crs(4326)
+)
+
+# Extract world countries
+world_sf <- ne_countries(
+  scale = "medium",
+  returnclass = "sf"
+)
+
+# Orthographic projection centered on Tinian
+ortho_proj <- "+proj=ortho +lat_0=15 +lon_0=145.62"
+
+# Transform world data and Tinian bounding box
+world_ortho <- st_transform(world_sf, crs = ortho_proj)
+
+box <- st_as_sfc(tinian_bbox)
+box_ortho <- st_transform(box, crs = ortho_proj)
+
+# create inset map
+inset <- ggplot() +
+  geom_circle(
+    aes(x0 = 0, y0 = 0, r = 6.37e6),
+    fill = "#8DA0CB70",
+    color = NA,
+    linewidth = 0.2
   ) +
-  theme_minimal() +
+  geom_sf(
+    data = world_ortho,
+    fill = "grey95",
+    color = "grey95"
+  ) +
+  geom_sf(
+    data = box_ortho,
+    fill = NA,
+    color = "#FC8D62",
+    linewidth = 0.6
+  ) +
+  coord_sf(
+    crs = ortho_proj,
+    clip = "on"
+  ) +
+  theme_void() +
   theme(
-    plot.title = element_text(face = "bold"),
-    legend.position = "bottom"
+    plot.background = element_rect(fill = NA, color = NA),
+    panel.background = element_rect(fill = NA, color = NA)
   )
 
-map_observed
+inset
 
+# inset the map to main map
+map +
+  inset_element(
+    inset,
+    left = 0.75,
+    bottom = 0.70,
+    right = 0.95,
+    top = 0.95,
+    align_to = "full"
+  )
 
+# Save plot
+ggsave("Figures\\CattleMap.pdf", width = 7, height = 5) 
 
-# Graph 3: distribution of cameras by distance from road and wetlands
+# Graph 3: Distribution of cameras by distance from road and wetlands ##########
 distance_data <- site_covs %>%
-  select(Site, d_to_road, d_to_wetland) %>%
+  select(Site, d_to_road, d_to_wetland, d_to_leaseback) %>%
   pivot_longer(
-    cols = c(d_to_road, d_to_wetland),
+    cols = c(d_to_road, d_to_wetland, d_to_leaseback),
     names_to = "feature",
     values_to = "distance_m"
   ) %>%
   mutate(
     feature = recode(
       feature,
-      d_to_road = "Distance to Roads",
-      d_to_wetland = "Distance to Wetlands"
+      d_to_road = "Distance to road",
+      d_to_wetland = "Distance to wetland",
+      d_to_leaseback = "Distance to lease-back area"
     )
   )
 
-ggplot(distance_data, aes(x = distance_m)) +
+ggplot(distance_data, aes(x = distance_m, fill = feature)) +
   geom_histogram(
     bins = 15,
-    fill = "steelblue",
     color = "white"
   ) +
   facet_wrap(~feature, scales = "free_x") +
-  labs(
-    title = "Distribution of Camera Sites by Landscape Feature",
-    x = "Distance (m)",
-    y = "Number of Cameras"
+  scale_fill_manual(
+    values = c(
+      "Distance to lease-back area" = "#F4CAE4",
+      "Distance to road" = "#FDCDAC",
+      "Distance to wetland" = "#CBD5E8"),
+    guide = "none"
   ) +
-  theme_classic(base_size = 13)
+  scale_x_continuous(
+    limits = c(0, 8000),
+    breaks = seq(0, 8000, by = 2000),
+    labels = c("", "2000", "4000", "6000", ""),
+    expand = c(0,0)
+  ) +
+  scale_y_continuous(
+    limits = c(0,15),
+    breaks = seq(0, 15, by =5),
+    expand = c(0,0)
+  ) +
+  labs(
+    x = "Distance (m)",
+    y = "Number of cameras"
+  ) +
+  theme_classic(base_size = 13) +
+  theme(
+    strip.background = element_blank(),
+    strip.text = element_text(color = "grey30", face = "bold"),
+    axis.line = element_line(color = "grey70", linewidth = 0.5),
+    axis.ticks = element_line(color = "grey70", linewidth = 0.4),
+    axis.text = element_text(color = "grey50"),
+    axis.title = element_text(color = "grey30"),
+    panel.spacing.x = unit(1, "cm"))
 
-# Graph 4: cattle detections by hour of the day
+# Save graph
+ggsave("Figures\\DistanceFrequency.pdf", width = 10, height = 5) 
+
+
+# Graph 4: Frequency of cattle detections ########
 cattle_data <- DataFull %>%
   filter(
     Animal_1 == "Cow" | Animal_2 == "Cow"
@@ -844,26 +1046,6 @@ cattle_hourly_events <- cattle_events %>%
     fill = list(independent_events = 0)
   )
 
-ggplot(cattle_hourly_events, aes(
-  x = hour,
-  y = independent_events
-)) +
-  geom_col(
-    fill = "darkseagreen",
-    color = "black",
-    width = 0.8
-  ) +
-  scale_x_continuous(
-    breaks = 0:23
-  ) +
-  labs(
-    title = "Independent Cattle Detection Events by Hour",
-    subtitle = "Events separated by at least 30 minutes per camera",
-    x = "Hour of Day (Tinian local time)",
-    y = "Number of Independent Detection Events"
-  ) +
-  theme_classic(base_size = 13)
-
 thresholds <- c(15, 30, 60)
 
 event_comparison <- lapply(thresholds, function(threshold) {
@@ -892,23 +1074,47 @@ event_comparison <- lapply(thresholds, function(threshold) {
 }) %>%
   bind_rows()
 
-ggplot(event_comparison, aes(
+plot4a <- ggplot(event_comparison, aes(
   x = hour,
   y = events,
   color = threshold
 )) +
   geom_line(linewidth = 1) +
   geom_point(size = 2) +
+  scale_color_manual(
+    values = c(
+      "15 minutes" = "#FFF2AE",
+      "30 minutes" = "#FFD92F",
+      "60 minutes" = "#E6AB02"
+    )  ) +
   scale_x_continuous(breaks = seq(0, 23, by = 2)) +
   labs(
-    title = "Cattle Detection Timing Across Independence Thresholds",
-    x = "Hour of Day",
-    y = "Independent Detection Events",
-    color = "Independence threshold"
+    title = "Cattle detection frequency in a day",
+    x = "Time",
+    y = "Number of detection events",
+    color = "Independent detection threshold"
   ) +
-  theme_classic(base_size = 13)
+  theme_classic(base_size = 13) +
+  theme(
+    axis.line = element_line(color = "grey70", linewidth = 0.5),
+    axis.ticks = element_line(color = "grey70", linewidth = 0.4),
+    axis.text = element_text(color = "grey50"),
+    axis.title = element_text(color = "grey30"),
+    legend.title = element_text(size = 9),
+    legend.text = element_text(size = 7)
+  ) +
+  add_phylopic(
+    img = cow,
+    x = 20,
+    y = 20,
+    height = 4,
+    fill = "grey70"
+  )
 
-# Graph 4: number of days until cows are detected on all cameras
+plot4a
+
+
+# Graph 4b: number of days until cows are detected on all cameras ..............
 # Convert daily detection history to long format
 daily_long <- as.data.frame(y_daily) %>%
   mutate(Site = rownames(y_daily)) %>%
@@ -983,7 +1189,7 @@ deployment_detection_summary %>%
     )
   )
 
-ggplot(
+plot4b <- ggplot(
   deployment_detection_summary %>%
     filter(!is.na(days_to_detection)) %>%
     arrange(days_to_detection) %>%
@@ -993,19 +1199,49 @@ ggplot(
     y = days_to_detection
   )
 ) +
+  geom_smooth(
+    method = "loess",
+    formula = y ~ x,
+    se = TRUE,
+    color = "#E5C494",
+    fill = "#F1E2CC",
+    linewidth = 0.5
+  ) +
   geom_point(
-    size = 3,
-    color = "darkseagreen4"
+    size = 2.5,
+    color = "#A6761D",
+    alpha = 0.8
   ) +
   scale_x_continuous(
-    breaks = 1:50
+    limits = c(0, 50),
+    breaks = seq(0, 50, by = 5),
+    expand = c(0,0)
+  ) +
+  scale_y_continuous(
+    limits = c(0, 40),
+    breaks = seq(0, 40, by = 5),
+    expand = c(0,0)
   ) +
   labs(
-    title = "Days to First Cattle Detection by Camera",
-    x = "Camera Number",
-    y = "Days from Deployment to First Detection"
+    title = "Days until first cattle detection",
+    x = "Number of cameras",
+    y = "Number of days"
   ) +
-  theme_classic(base_size = 13)
+  coord_flip() +
+  theme_classic(base_size = 13) +
+  theme(
+    axis.line = element_line(color = "grey70", linewidth = 0.5),
+    axis.ticks = element_line(color = "grey70", linewidth = 0.4),
+    axis.text = element_text(color = "grey50"),
+    axis.title = element_text(color = "grey30"),
+  ) 
+plot4b
+
+plot4b + plot4a
+
+# Save graph 4....
+ggsave("Figures\\DetectionFrequency.pdf", width = 10, height = 5) 
+
 
 # Archived graphs ########################################
 # Graph X: Predicted probability of detection 

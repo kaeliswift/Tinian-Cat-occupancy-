@@ -21,6 +21,8 @@ library(ggforce)
 library(terra)
 library(tidyterra)
 library(marmap)
+library(cowplot)
+
 
 # Step 1: Import the data ##############################
 # 1A. Read in camera data................
@@ -805,56 +807,84 @@ st_crs(camera_pts) == st_crs(MLA)
 MLA <- st_geometry(MLA)
 plot(MLA)
 
-# make the map..........
+# make cow png .............
+library(grImport2)
+library(png)
+library(ggimage)
+#  "#B07BB8"
+
+# Save the orange cow under a new filename
+png(
+  filename = "cow_icon_orange.png",
+  width = 1000,
+  height = 1000,
+  bg = "transparent"
+)
+
+grid::grid.newpage()
+
+grImport2::grid.picture(
+  cow,
+  gpFUN = function(gp) {
+    grid::gpar(
+      col = "#FC8D62",
+      fill = "#FC8D62"
+    )
+  }
+)
+
+dev.off()
+
+camera_coords <- camera_map %>%
+  mutate(
+    x = st_coordinates(.)[, 1],
+    y = st_coordinates(.)[, 2]
+  ) %>%
+  st_drop_geometry()
+
 map <- ggplot() +
   
   # Tinian shoreline
   geom_sf(
     data = shoreline,
-    fill = "grey95",
-    color = NA
-    ) +
+    color = NA,
+    fill = "grey95"
+  ) +
   
-  # Camera locations
+  # Cameras without cattle detections
   geom_sf(
-    data = camera_map,
+    data = camera_map %>% filter(cattle_detected == "Not detected"),
     aes(color = cattle_detected),
     size = 2,
     shape = 19
-  )  +
-  scale_color_manual(
-    values = c(
-      "Detected" = "#66C2A5",
-      "Not detected" = "#B3B3B3"
-    ),
-    name = "Cattle"
   ) +
   
-  # MLA boundary
-  #geom_sf(
-  #  data = MLA,
-  #  fill = NA,
-  #  color = "grey70",
-  #  linewidth = 0.5
-  #) +
+  # Cameras with cattle detections
+  ggimage::geom_image(
+    data = camera_coords %>% filter(cattle_detected == "Detected"),
+    aes(x = x, y = y),
+    image = "cow_icon_orange.png",
+    size = 0.050
+  ) +
+  
+  scale_color_manual(
+    values = c(
+      "Not detected" = "#B3B3B3"
+    ), guide = "none") +
   
   theme_minimal(base_size = 13) +
-  
+  labs(x= element_blank(),
+       y = element_blank()) +
   theme(
-    # Continuous blue ocean
     panel.background = element_rect(
       fill = "#8DA0CB70",
       color = NA
     ),
-    
-    # No grid lines
     panel.grid = element_blank(),
-    
     plot.background = element_rect(
       fill = "white",
       color = NA
     ),
-    
     legend.position = "right"
   ) +
   scale_x_continuous(
@@ -871,6 +901,137 @@ map <- ggplot() +
     )
   )
 map
+
+# create custom legend:
+library(cowplot)
+library(grid)
+
+legend_cattle <- ggdraw() +
+  
+  # Legend title
+  draw_label(
+    "Cameras",
+    x = 0.05, y = 0.64,
+    hjust = 0,
+    size = 12
+  ) +
+  
+  # Cow silhouette
+  draw_image(
+    "cow_icon_orange.png",
+    x = 0.05, y = 0.48,
+    width = 0.18, height = 0.18
+  ) +
+  
+  draw_label(
+    "Cattle detected",
+    x = 0.27, y = 0.57,
+    hjust = 0,
+    size = 11
+  ) +
+  # Grey circle
+  draw_grob(
+    pointsGrob(
+      x = 0.14, y = 0.5,
+      pch = 16,
+      size = unit(2.5, "mm"),
+      gp = gpar(col = "#B3B3B3")
+    )
+  ) +
+  
+  draw_label(
+    "Cattle not detected",
+    x = 0.27, y = 0.5,
+    hjust = 0,
+    size = 11
+  )
+
+map_final <- ggdraw() +
+  draw_plot(
+    map,
+    x = 0,
+    y = 0,
+    width = 0.78,
+    height = 1
+  ) +
+  draw_plot(
+    legend_cattle,
+    x = 0.68,
+    y = 0,
+    width = 0.30,
+    height = 1
+  )
+
+map_final
+
+
+# make the non-cow map..........
+#map <- ggplot() +
+  
+  # Tinian elevation
+ # geom_sf(
+  #  data = shoreline,
+   # color = NA,
+  #  fill = "grey95"
+   # ) +
+  
+  # Camera locations
+#  geom_sf(
+#    data = camera_map,
+#    aes(color = cattle_detected),
+#    size = 2,
+ #   shape = 19
+  #)  +
+  #scale_color_manual(
+   # values = c(
+    #  "Detected" = "#66C2A5",
+     # "Not detected" = "#B3B3B3"
+  #  ),
+   # name = "Cattle"
+#  ) +
+  
+  # MLA boundary
+  # geom_sf(
+  #  data = MLA,
+  #  fill = NA,
+  #  color = "grey70",
+  #  linewidth = 0.5
+  #) +
+  
+ # theme_minimal(base_size = 13) +
+  
+  #theme(
+    # Continuous blue ocean
+   # panel.background = element_rect(
+    #  fill = "#8DA0CB70",
+    #  color = NA
+    #),
+    
+    # No grid lines
+    #panel.grid = element_blank(),
+    
+    #plot.background = element_rect(
+     # fill = "white",
+      #color = NA
+  #  ),
+    
+   # legend.position = "right"
+#  ) +
+ # scale_x_continuous(
+  #  breaks = seq(145.58, 145.66, by = 0.04),
+   # labels = paste0(
+    #  sprintf("%.2f", seq(145.58, 145.66, by = 0.04)), " E"
+  #  )
+#  ) +
+  
+ # scale_y_continuous(
+  #  breaks = seq(14.95, 15.10, by = 0.05),
+   # labels = paste0(
+    #  sprintf("%.2f", seq(14.95, 15.10, by = 0.05)), " N"
+  #  )
+#  )
+
+
 
 # create bounding box for CNMI ........................
 # change to the box for your own study area
@@ -932,7 +1093,7 @@ inset <- ggplot() +
 inset
 
 # inset the map to main map
-map +
+map_final +
   inset_element(
     inset,
     left = 0.75,
@@ -942,14 +1103,18 @@ map +
     align_to = "full"
   )
 
+# check colorblindness
+cvdPlot(map_final)
+cvdPlot(inset)
+
 # Save plot
-ggsave("Figures\\CattleMap.pdf", width = 7, height = 5) 
+ggsave("Figures\\CattleMap2.pdf", width = 7, height = 5) 
 
 # Graph 3: Distribution of cameras by distance from road and wetlands ##########
 distance_data <- site_covs %>%
-  select(Site, d_to_road, d_to_wetland, d_to_leaseback) %>%
+  select(Site, d_to_road, d_to_wetland, d_to_leaseback, d_to_shore) %>%
   pivot_longer(
-    cols = c(d_to_road, d_to_wetland, d_to_leaseback),
+    cols = c(d_to_road, d_to_wetland, d_to_leaseback, d_to_shore),
     names_to = "feature",
     values_to = "distance_m"
   ) %>%
@@ -958,11 +1123,12 @@ distance_data <- site_covs %>%
       feature,
       d_to_road = "Distance to road",
       d_to_wetland = "Distance to wetland",
-      d_to_leaseback = "Distance to lease-back area"
+      d_to_leaseback = "Distance to lease-back area",
+      d_to_shore = "Distance to shoreline"
     )
   )
 
-ggplot(distance_data, aes(x = distance_m, fill = feature)) +
+distance_graph <- ggplot(distance_data, aes(x = distance_m, fill = feature)) +
   geom_histogram(
     bins = 15,
     color = "white"
@@ -972,7 +1138,8 @@ ggplot(distance_data, aes(x = distance_m, fill = feature)) +
     values = c(
       "Distance to lease-back area" = "#F4CAE4",
       "Distance to road" = "#FDCDAC",
-      "Distance to wetland" = "#CBD5E8"),
+      "Distance to wetland" = "#CBD5E8",
+      "Distance to shoreline" = "#FFF2AE"),
     guide = "none"
   ) +
   scale_x_continuous(
@@ -999,7 +1166,76 @@ ggplot(distance_data, aes(x = distance_m, fill = feature)) +
     axis.text = element_text(color = "grey50"),
     axis.title = element_text(color = "grey30"),
     panel.spacing.x = unit(1, "cm"))
+distance_graph
+# map with covariates.........
+cov_map <- ggplot() +
+  
+  # Tinian shoreline
+  geom_sf(
+    data = shoreline,
+    fill = "white",
+    color = "#FFF2AE"
+  ) +
+  # roads 
+  geom_sf(
+    data = roads,
+    color = "#FDCDAC"
+  ) + 
+  # wetlands 
+  geom_sf(
+    data = wetland,
+    color = "#CBD5E8",
+    fill = "#CBD5E8"
+  ) +
+  # leasebacks
+  geom_sf(
+    data = leaseback,
+    color = "#F4CAE4",
+    fill = "#F4CAE4"
+  ) +
+  # Camera locations
+  geom_sf(
+    data = camera_map,
+    color = "#B3B3B3",
+    size = 2,
+    shape = 19
+  )  +
+  
+  theme_minimal(base_size = 13) +
+  
+  theme(
+    # Continuous blue ocean
+    panel.background = element_rect(
+      fill = "#8DA0CB70",
+      color = NA
+    ),
+    
+    # No grid lines
+    panel.grid = element_blank(),
+    
+    plot.background = element_rect(
+      fill = "white",
+      color = NA
+    ),
+    
+    legend.position = "right"
+  ) +
+  scale_x_continuous(
+    breaks = seq(145.58, 145.66, by = 0.04),
+    labels = paste0(
+      sprintf("%.2f", seq(145.58, 145.66, by = 0.04)), " E"
+    )
+  ) +
+  
+  scale_y_continuous(
+    breaks = seq(14.95, 15.10, by = 0.05),
+    labels = paste0(
+      sprintf("%.2f", seq(14.95, 15.10, by = 0.05)), " N"
+    )
+  )
+cov_map 
 
+distance_graph + cov_map
 # Save graph
 ggsave("Figures\\DistanceFrequency.pdf", width = 10, height = 5) 
 
@@ -1077,22 +1313,26 @@ event_comparison <- lapply(thresholds, function(threshold) {
 plot4a <- ggplot(event_comparison, aes(
   x = hour,
   y = events,
-  color = threshold
+  fill = threshold
 )) +
-  geom_line(linewidth = 1) +
-  geom_point(size = 2) +
-  scale_color_manual(
+  geom_area() +
+  #geom_line(linewidth = 1) +
+  #geom_point(size = 2) +
+  scale_fill_manual(
     values = c(
-      "15 minutes" = "#FFF2AE",
-      "30 minutes" = "#FFD92F",
-      "60 minutes" = "#E6AB02"
-    )  ) +
-  scale_x_continuous(breaks = seq(0, 23, by = 2)) +
+      "15 minutes" = "#704078",
+      "30 minutes" = "#B07BB8",
+      "60 minutes" = "#E2CDE8" 
+    )
+  )+
+  scale_x_continuous(breaks = seq(0, 23, by = 2),
+                     expand = c(0,0)) +
+  scale_y_continuous(expand = c(0,0)) +
   labs(
     title = "Cattle detection frequency in a day",
-    x = "Time",
+    x = "Time of day (hours)",
     y = "Number of detection events",
-    color = "Independent detection threshold"
+    fill = "Independent detection threshold"
   ) +
   theme_classic(base_size = 13) +
   theme(
@@ -1101,18 +1341,12 @@ plot4a <- ggplot(event_comparison, aes(
     axis.text = element_text(color = "grey50"),
     axis.title = element_text(color = "grey30"),
     legend.title = element_text(size = 9),
-    legend.text = element_text(size = 7)
-  ) +
-  add_phylopic(
-    img = cow,
-    x = 20,
-    y = 20,
-    height = 4,
-    fill = "grey70"
-  )
+    legend.text = element_text(size = 7, color = "grey30"),
+  ) 
 
-plot4a
 
+# check colorblindness
+cvdPlot(plot4a)
 
 # Graph 4b: number of days until cows are detected on all cameras ..............
 # Convert daily detection history to long format
@@ -1203,31 +1437,34 @@ plot4b <- ggplot(
     method = "loess",
     formula = y ~ x,
     se = TRUE,
-    color = "#E5C494",
-    fill = "#F1E2CC",
+    fullrange = TRUE,
+    color = "#704078",
+    fill = "#E2CDE8",
     linewidth = 0.5
   ) +
   geom_point(
     size = 2.5,
-    color = "#A6761D",
+    color = "#B07BB8",
     alpha = 0.8
   ) +
   scale_x_continuous(
-    limits = c(0, 50),
     breaks = seq(0, 50, by = 5),
-    expand = c(0,0)
+    expand = expansion(mult = 0, add = 0)
   ) +
   scale_y_continuous(
-    limits = c(0, 40),
     breaks = seq(0, 40, by = 5),
-    expand = c(0,0)
+    expand = expansion(mult = 0, add = 0)
   ) +
   labs(
     title = "Days until first cattle detection",
     x = "Number of cameras",
     y = "Number of days"
   ) +
-  coord_flip() +
+  coord_flip(
+    xlim = c(0, 50),  
+    ylim = c(0, 40),  
+    expand = FALSE
+  ) +
   theme_classic(base_size = 13) +
   theme(
     axis.line = element_line(color = "grey70", linewidth = 0.5),
@@ -1235,12 +1472,165 @@ plot4b <- ggplot(
     axis.text = element_text(color = "grey50"),
     axis.title = element_text(color = "grey30"),
   ) 
-plot4b
 
-plot4b + plot4a
+plot4b 
+
+plot4b + plot4a 
+
+
+# adding cattle image to plot4a
+# trying to inset cattle image...
+library(magick)
+
+cow_jpg <- magick::image_read("IMG_7592.jpeg")
+
+image_panel <- ggdraw() +
+  draw_image(
+    cow_jpg,
+    x = 0.1,
+    y = 0.1,
+    width = 0.8,
+    height = 0.8
+  )
+
+# Extract legend
+legend <- cowplot::get_legend(
+  plot4a + theme(legend.position = "right")
+)
+
+plot4a_main <- plot4a +
+  theme(
+    legend.position = "none"
+  )
+
+image_panel <- ggdraw() +
+  draw_image(
+    cow_jpg,
+    x = 0.05,
+    y = 0,
+    width = 0.85,
+    height = 0.8
+  )
+
+right_side <- plot_grid(
+  image_panel,
+  legend,
+  ncol = 1,
+  rel_heights = c(0.7, 1)
+)
+
+plot4a_final <- plot_grid(
+  plot4a_main,
+  right_side,
+  ncol = 2,
+  rel_widths = c(1, 0.32)
+)
+
+plot4a_final <- plot_grid(
+  plot4a_main,
+  right_side,
+  ncol = 2,
+  rel_widths = c(1, 0.45)
+)
+
+combined_plot <- plot_grid(
+  plot4b,
+  plot4a_final,
+  ncol = 2,
+  labels = c("A", "B"),
+  rel_widths = c(1, 1.45),
+  align = "h"
+)
+
+combined_plot
+
+#### removing titles and re-adding them
+plot4b_clean <- plot4b +
+  labs(title = NULL)
+
+plot4a_main <- plot4a +
+  labs(title = NULL) +
+  theme(legend.position = "none")
+
+image_panel <- ggdraw() +
+  draw_image(
+    cow_jpg,
+    x = 0.02,
+    y = -0.4,
+    width = 0.9,
+    height = 0.95
+  )
+
+right_side <- plot_grid(
+  image_panel,
+  legend,
+  ncol = 1,
+  rel_heights = c(0.9, 1.2)
+)
+
+plot4a_final <- plot_grid(
+  plot4a_main,
+  right_side,
+  ncol = 2,
+  rel_widths = c(1, 0.4)
+)
+
+# Figure A
+panel_A <- ggdraw() +
+  draw_plot(
+    plot4b_clean,
+    x = 0,
+    y = 0,
+    width = 1 / 1.4,
+    height = 0.92
+  ) +
+  draw_label(
+    "A",
+    x = 0.01, y = 0.99,
+    hjust = 0, vjust = 1,
+    fontface = "bold", size = 13
+  ) +
+  draw_label(
+    "Days until first cattle detection",
+    x = 0.075, y = 0.99,
+    hjust = 0, vjust = 1,
+    size = 13
+  )
+
+# Figure B
+panel_B <- ggdraw() +
+  draw_plot(
+    plot4a_final,
+    x = 0,
+    y = 0,
+    width = 1,
+    height = 0.92
+  ) +
+  draw_label(
+    "B",
+    x = 0.01, y = 0.99,
+    hjust = 0, vjust = 1,
+    fontface = "bold", size = 13
+  ) +
+  draw_label(
+    "Cattle detection frequency in a day",
+    x = 0.075, y = 0.99,
+    hjust = 0, vjust = 1,
+    size = 13
+  )
+
+combined_plot <- plot_grid(
+  panel_A,
+  panel_B,
+  ncol = 2,
+  rel_widths = c(0.9, 1),
+  align = "hv"
+)
+
+combined_plot
 
 # Save graph 4....
-ggsave("Figures\\DetectionFrequency.pdf", width = 10, height = 5) 
+ggsave("Figures\\DetectionFrequency2.pdf", width = 16, height = 5) 
 
 
 # Archived graphs ########################################

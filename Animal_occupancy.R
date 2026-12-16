@@ -706,7 +706,7 @@ plot_psi <- ggplot(leaseback_psi_pred, aes(
   ) +
   geom_line(linewidth = 1.2, color = "#fdcdac") +
   labs(
-    x = "Distance to nearest leaseback area (m)",
+    x = "Distance to leaseback area (m)",
     y = "Predicted occupancy probability"
   ) +
   scale_y_continuous(
@@ -742,7 +742,7 @@ plot_det <- ggplot(leaseback_det_pred, aes(
   ) +
   geom_line(linewidth = 1.2, color = "#fdcdac") +
   labs(
-    x = "Distance to nearest leaseback area (m)",
+    x = "Distance to leaseback area (m)",
     y = "Predicted detection probability"
   ) +
   scale_y_continuous(
@@ -774,8 +774,8 @@ graph1 <- plot_grid(
   labels = c("A", "B"),
   label_size = 13,
   label_fontface = "bold",
-  label_x = 0.02,
-  label_y = 0.98,
+  label_x = 0.01,
+  label_y = 1,
   hjust = 0,
   vjust = 1,
   ncol = 2,
@@ -787,7 +787,7 @@ graph1 <- plot_grid(
 graph1
 
 # Save plot
-ggsave("Figures\\DetectionProbs3.pdf", width = 12, height = 4) 
+ggsave("Figures\\DetectionProbs3.pdf", width = 16, height = 8) 
 
 
 # Old code ........... #############
@@ -967,7 +967,7 @@ map <- ggplot() +
   geom_sf(
     data = shoreline,
     color = NA,
-    fill = "grey95"
+    fill = "white"
   ) +
   
   # Cameras without cattle detections
@@ -975,7 +975,7 @@ map <- ggplot() +
     data = camera_map %>% filter(n_detection_days == 0),
     aes(color = cattle_detected),
     size = 2,
-    shape = 19
+    shape = "x"
   ) +
   ggimage::geom_image(
     data = camera_coords %>% filter(n_detection_days > 0),
@@ -1074,50 +1074,51 @@ legend_cattle <- ggdraw() +
     x = 0.05, y = 0.66,
     hjust = 0,
     fontface = "bold",
-    size = 12
+    size = 10,
+    color = "grey30"
   ) +
   # Minimum
 draw_image("cow_light.png",
-           x = 0.05, y = 0.53,
+           x = 0.05, y = 0.52,
            width = 0.12, height = 0.12) +
   draw_label(
-    paste0("Cattle detected for ", min_days, " day"),
-    x = 0.23, y = 0.59,
+    paste0("Detected for ", min_days, " day"),
+    x = 0.23, y = 0.58,
     hjust = 0, size = 10
   ) +
   
   # Intermediate
   draw_image("cow_mid.png",
-             x = 0.05, y = 0.49,
+             x = 0.05, y = 0.48,
              width = 0.12, height = 0.12) +
   draw_label(
-    paste0("Cattle detected for ", mid_days, " days"),
-    x = 0.23, y = 0.55,
+    paste0("Detected for ", mid_days, " days"),
+    x = 0.23, y = 0.54,
     hjust = 0, size = 10
   ) +
   
   # Maximum
   draw_image("cow_dark.png",
-             x = 0.05, y = 0.45,
+             x = 0.05, y = 0.44,
              width = 0.12, height = 0.12) +
   draw_label(
-    paste0("Cattle detected for ", max_days, " days"),
-    x = 0.23, y = 0.51,
+    paste0("Detected for ", max_days, " days"),
+    x = 0.23, y = 0.50,
     hjust = 0, size = 10
   ) +
   
   # No detections
   draw_grob(
     pointsGrob(
-      x = 0.15, y = 0.47,
-      pch = 16,
+      x = 0.15, y = 0.46,
+      pch = "x",
       size = unit(2.5, "mm"),
       gp = gpar(col = "#B3B3B3")
     )
   ) +
   draw_label(
-    "No cattle detections",
-    x = 0.23, y = 0.47,
+    "Not detected",
+    x = 0.23, y = 0.46,
     hjust = 0, size = 10
   )
 
@@ -1133,7 +1134,7 @@ map_final <- ggdraw() +
   ) +
   draw_plot(
     legend_cattle,
-    x = 0.68,
+    x = 0.6,
     y = 0,
     width = 0.32,
     height = 1
@@ -1178,8 +1179,8 @@ inset <- ggplot() +
   ) +
   geom_sf(
     data = world_ortho,
-    fill = "grey95",
-    color = "grey95"
+    fill = "white",
+    color = "white"
   ) +
   geom_sf(
     data = box_ortho,
@@ -1286,6 +1287,7 @@ ggsave("Figures\\CattleMap3.pdf", width = 7, height = 5)
 
 
 
+
 # Graph 3: Distribution of cameras by distance from road and wetlands ##########
 distance_data <- site_covs %>%
   select(Site, d_to_road, d_to_wetland, d_to_leaseback, d_to_shore) %>%
@@ -1299,7 +1301,7 @@ distance_data <- site_covs %>%
       feature,
       d_to_road = "Distance to road",
       d_to_wetland = "Distance to wetland",
-      d_to_leaseback = "Distance to lease-back area",
+      d_to_leaseback = "Distance to leaseback area",
       d_to_shore = "Distance to shoreline"
     )
   )
@@ -1312,8 +1314,8 @@ distance_graph <- ggplot(distance_data, aes(x = distance_m, fill = feature)) +
   facet_wrap(~feature, scales = "free_x") +
   scale_fill_manual(
     values = c(
-      "Distance to lease-back area" = "#F4CAE4",
-      "Distance to road" = "#FDCDAC",
+      "Distance to leaseback area" = "#FDCDAC",
+      "Distance to road" = "#F4CAE4",
       "Distance to wetland" = "#CBD5E8",
       "Distance to shoreline" = "#FFF2AE"),
     guide = "none"
@@ -1343,7 +1345,140 @@ distance_graph <- ggplot(distance_data, aes(x = distance_m, fill = feature)) +
     axis.title = element_text(color = "grey30"),
     panel.spacing.x = unit(1, "cm"))
 distance_graph
-# map with covariates.........
+
+
+# histogram with cattle detections ###########
+# Create detection status for each camera
+camera_detection <- data.frame(
+  Site = rownames(y_daily),
+  cattle_detected = ifelse(
+    rowSums(y_daily, na.rm = TRUE) > 0,
+    "Detected",
+    "Not detected"
+  )
+)
+
+distance_data <- site_covs %>%
+  select(Site, d_to_road, d_to_wetland, d_to_leaseback, d_to_shore) %>%
+  pivot_longer(
+    cols = c(d_to_road, d_to_wetland, d_to_leaseback, d_to_shore),
+    names_to = "feature",
+    values_to = "distance_m"
+  ) %>%
+  mutate(
+    feature = recode(
+      feature,
+      d_to_road = "Distance to road",
+      d_to_wetland = "Distance to wetland",
+      d_to_leaseback = "Distance to leaseback area",
+      d_to_shore = "Distance to shoreline"
+    )
+  ) %>%
+  left_join(camera_detection, by = "Site") %>%
+  mutate(
+    fill_group = paste(feature, cattle_detected, sep = ": ")
+  )
+
+distance_data <- distance_data %>%
+  mutate(
+    cattle_detected = factor(
+      cattle_detected,
+      levels = c("Not detected", "Detected")
+    )
+  )
+
+#install.packages("ggpattern")
+library(ggpattern)
+
+distance_graph <- ggplot(
+  distance_data,
+  aes(
+    x = distance_m,
+    fill = feature,
+    pattern = cattle_detected
+  )
+) +
+  geom_histogram_pattern(
+    bins = 15,
+    color = "white",
+    pattern_colour = "white",
+    pattern_fill = NA,
+    pattern_density = 0.15,
+    pattern_spacing = 0.03,
+    pattern_angle = 45,
+    pattern_key_scale_factor = 0.8
+  ) +
+  facet_wrap(~feature, scales = "free_x") +
+  
+  # Feature colors
+  scale_fill_manual(
+    values = c(
+      "Distance to leaseback area" = "#FDCDAC",
+      "Distance to road" = "#F4CAE4",
+      "Distance to wetland" = "#CBD5E8",
+      "Distance to shoreline" = "#FFF2AE"
+    ),
+    guide = "none"
+  ) +
+  
+  # Detection status legend
+  scale_pattern_manual(
+    name = "Cattle detection",
+    values = c(
+      "Detected" = "stripe",
+      "Not detected" = "none"
+    ),
+    labels = c(
+      "Detected" = "Cattle detected",
+      "Not detected" = "Cattle not detected"
+    )  ) +
+  guides(
+    pattern = guide_legend(
+      override.aes = list(
+        fill = "#B3B3B3",
+        colour = "white",
+        pattern_fill = "white",
+        pattern_colour = "white"
+      )
+    )
+  ) +
+  
+  scale_x_continuous(
+    limits = c(0, 8000),
+    breaks = seq(0, 8000, by = 2000),
+    labels = c("", "2000", "4000", "6000", ""),
+    expand = c(0, 0)
+  ) +
+  scale_y_continuous(
+    limits = c(0, 15),
+    breaks = seq(0, 15, by = 5),
+    expand = c(0, 0)
+  ) +
+  
+  labs(
+    x = "Distance (m)",
+    y = "Number of cameras"
+  ) +
+  
+  theme_classic(base_size = 13) +
+  theme(
+    strip.background = element_blank(),
+    strip.text = element_text(color = "grey30", face = "bold"),
+    axis.line = element_line(color = "grey70", linewidth = 0.5),
+    axis.ticks = element_line(color = "grey70", linewidth = 0.4),
+    axis.text = element_text(color = "grey50"),
+    axis.title = element_text(color = "grey30"),
+    panel.spacing.x = unit(1, "cm"),
+    legend.position = "right",
+    legend.title = element_blank()
+  )
+
+distance_graph
+
+# Save graph
+ggsave("Figures\\DistanceFrequency3.pdf", width = 16, height = 8) 
+
+# map with distance covariates......... #############
 cov_map <- ggplot() +
   
   # Tinian shoreline
@@ -1355,7 +1490,7 @@ cov_map <- ggplot() +
   # roads 
   geom_sf(
     data = roads,
-    color = "#FDCDAC"
+    color = "#F4CAE4"
   ) + 
   # wetlands 
   geom_sf(
@@ -1366,8 +1501,8 @@ cov_map <- ggplot() +
   # leasebacks
   geom_sf(
     data = leaseback,
-    color = "#F4CAE4",
-    fill = "#F4CAE4"
+    color = "#FDCDAC",
+    fill = "#FDCDAC"
   ) +
   # Camera locations
   geom_sf(
@@ -1412,8 +1547,9 @@ cov_map <- ggplot() +
 cov_map 
 
 distance_graph + cov_map
-# Save graph
-ggsave("Figures\\DistanceFrequency.pdf", width = 10, height = 5) 
+
+
+
 
 
 # Graph 4: Frequency of cattle detections ########
@@ -1496,9 +1632,9 @@ plot4a <- ggplot(event_comparison, aes(
   #geom_point(size = 2) +
   scale_fill_manual(
     values = c(
-      "15 minutes" = "#704078",
-      "30 minutes" = "#B07BB8",
-      "60 minutes" = "#E2CDE8" 
+      "15 minutes" = "#fdcdac",
+      "30 minutes" = "#fc8d62",
+      "60 minutes" = "#d94801"
     )
   )+
   scale_x_continuous(breaks = seq(0, 23, by = 2),
@@ -1520,6 +1656,7 @@ plot4a <- ggplot(event_comparison, aes(
     legend.text = element_text(size = 7, color = "grey30"),
   ) 
 
+plot4a
 
 # check colorblindness
 cvdPlot(plot4a)
@@ -1614,13 +1751,13 @@ plot4b <- ggplot(
     formula = y ~ x,
     se = TRUE,
     fullrange = TRUE,
-    color = "#704078",
-    fill = "#E2CDE8",
+    color = "#d94801",
+    fill = "#fdcdac",
     linewidth = 0.5
   ) +
   geom_point(
     size = 2.5,
-    color = "#B07BB8",
+    color = "#fc8d62",
     alpha = 0.8
   ) +
   scale_x_continuous(
@@ -1658,7 +1795,7 @@ plot4b + plot4a
 # trying to inset cattle image...
 library(magick)
 
-cow_jpg <- magick::image_read("IMG_7592.jpeg")
+cow_jpg <- magick::image_read("RCNX5143.JPG")
 
 image_panel <- ggdraw() +
   draw_image(
@@ -1731,8 +1868,8 @@ plot4a_main <- plot4a +
 image_panel <- ggdraw() +
   draw_image(
     cow_jpg,
-    x = 0.02,
-    y = -0.4,
+    x = 0.1,
+    y = -0.7,
     width = 0.9,
     height = 0.95
   )
@@ -1762,15 +1899,9 @@ panel_A <- ggdraw() +
   ) +
   draw_label(
     "A",
-    x = 0.01, y = 0.99,
+    x = 0.01, y = 0.92,
     hjust = 0, vjust = 1,
     fontface = "bold", size = 13
-  ) +
-  draw_label(
-    "Days until first cattle detection",
-    x = 0.075, y = 0.99,
-    hjust = 0, vjust = 1,
-    size = 13
   )
 
 # Figure B
@@ -1784,29 +1915,37 @@ panel_B <- ggdraw() +
   ) +
   draw_label(
     "B",
-    x = 0.01, y = 0.99,
+    x = 0.01, y = 0.92,
     hjust = 0, vjust = 1,
     fontface = "bold", size = 13
-  ) +
-  draw_label(
-    "Cattle detection frequency in a day",
-    x = 0.075, y = 0.99,
-    hjust = 0, vjust = 1,
-    size = 13
   )
+
+# reduce margins and combine plots...
+
+panel_A <- panel_A +
+  theme(plot.margin = margin(5, -1, 5, 5))
+
+panel_B <- panel_B +
+  theme(plot.margin = margin(5, 5, 5, 0))
 
 combined_plot <- plot_grid(
   panel_A,
   panel_B,
   ncol = 2,
   rel_widths = c(0.9, 1),
-  align = "hv"
+  align = "hv",
+  axis = "tb"
 )
+
+combined_plot <- ggdraw() +
+  draw_plot(panel_A, x = 0, width = 0.52) +
+  draw_plot(panel_B, x = 0.40, width = 0.52)
 
 combined_plot
 
+
 # Save graph 4....
-ggsave("Figures\\DetectionFrequency2.pdf", width = 16, height = 5) 
+ggsave("Figures\\DetectionFrequency3.pdf", width = 16, height = 8) 
 
 
 # Archived graphs ########################################
